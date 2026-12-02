@@ -1249,7 +1249,7 @@
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn btn-sage" id="go-recommend-from-closet">오늘 날씨 코디 보기 →</button>
-        <button class="btn btn-ghost btn-sm" id="btn-reset-sample">샘플 데이터 초기화</button>
+        <button class="btn btn-ghost btn-sm" id="btn-reset-sample">옷장 비우기</button>
       </div>
     </div>
 
@@ -1299,7 +1299,7 @@
     <div class="section-head">
       <div>
         <h2 class="section-title">맞춤형·날씨 코디 추천</h2>
-        <p class="section-desc">현재 자동 조회된 기온·날씨와 외출 목적, 스타일, 색상 조화를 조합해 보유 옷장 속 코디를 제안합니다.</p>
+        <p class="section-desc">현재 자동 조회된 기온·날씨와 외출 목적, 체형, 스타일, 색상 조화를 조합해 보유 옷장 속 코디를 제안합니다.</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn btn-primary" id="open-custom-outfit">+ 내 코디 올리기</button>
@@ -1342,6 +1342,12 @@
             <option value="미니멀">미니멀</option>
             <option value="스트릿">스트릿</option>
             <option value="댄디·클래식">댄디 · 클래식</option>
+            <option value="꾸안꾸">꾸안꾸</option>
+            <option value="올드머니">올드머니</option>
+            <option value="고프코어">고프코어</option>
+            <option value="Y2K·레트로">Y2K · 레트로</option>
+            <option value="프레피·캠퍼스">프레피 · 캠퍼스</option>
+            <option value="포엣코어">포엣코어</option>
           </select>
         </div>
 
@@ -1350,8 +1356,13 @@
           <select class="select" id="rec-harmony" style="width:100%;">
             <option value="balanced">무채색 + 포인트 조화</option>
             <option value="monochrome">톤온톤 / 차분한 통일감</option>
+            <option value="complementary">보색 · 대비 컬러 매치</option>
+            <option value="analogous">유사색 · 자연스러운 그라데이션</option>
+            <option value="minimal_black_white">블랙 & 화이트 · 모노크롬</option>
+            <option value="earth_tone">어스톤 · 브라운·베이지·카키</option>
             <option value="any">제한 없음</option>
           </select>
+          <div id="harmony-type-hint" style="margin-top:6px;font-size:11.5px;color:var(--ink-2);background:var(--surface-soft);padding:7px 10px;border-radius:8px;line-height:1.45;"></div>
         </div>
 
         <div class="toggle-row">
@@ -1518,6 +1529,12 @@
             <option value="미니멀">미니멀</option>
             <option value="스트릿">스트릿</option>
             <option value="댄디·클래식">댄디·클래식</option>
+            <option value="꾸안꾸">꾸안꾸</option>
+            <option value="올드머니">올드머니</option>
+            <option value="고프코어">고프코어</option>
+            <option value="Y2K·레트로">Y2K · 레트로</option>
+            <option value="프레피·캠퍼스">프레피 · 캠퍼스</option>
+            <option value="포엣코어">포엣코어</option>
           </select>
         </div>
         <div class="field-group">
@@ -1567,7 +1584,6 @@
     </form>
   </div>
 </div>
-
 
 <!-- Custom Outfit Upload Modal -->
 <div class="modal-backdrop" id="custom-outfit-modal" role="dialog" aria-modal="true" aria-labelledby="custom-outfit-modal-title">
@@ -1681,14 +1697,6 @@
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }
 
-  function createStarterGarments() {
-    return [];
-  }
-
-  function createStarterLogs() {
-    return [];
-  }
-
   function loadState() {
     let raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
@@ -1720,8 +1728,8 @@
       } catch (e) { /* fallback */ }
     }
     return {
-      garments: createStarterGarments(),
-      logs: createStarterLogs(),
+      garments: [],
+      logs: [],
       customOutfits: [],
       bodyType: '균형·보통',
       city: '인천',
@@ -1738,11 +1746,11 @@
 
   const state = loadState();
   let activeCategory = '전체';
-  let manualMode = false;
   let currentRecommendation = null;
   let alternativeRecommendations = [];
   let draftImageData = '';
   let draftCustomOutfitPhoto = '';
+  let lastPhotoAnalysis = null;
 
   function saveState() {
     try {
@@ -1760,7 +1768,6 @@
     showToast._timer = setTimeout(() => el.classList.remove('show'), 2600);
   }
 
-  // Weather mapping & auto fetch
   function mapWmoCode(code, temp) {
     if ([61, 63, 65, 80, 81, 82, 95, 96, 99, 71, 73, 75, 85, 86].includes(code)) {
       return { cond: 'rain', text: code >= 71 && code <= 86 ? '눈/한파' : '비/소나기' };
@@ -1811,7 +1818,6 @@
       const feelsLike = Math.round(cur.apparent_temperature ?? temp);
       const mapped = mapWmoCode(cur.weather_code, temp);
 
-      manualMode = false;
       document.getElementById('manual-override-box').classList.remove('open');
       state.weather = {
         cityLabel: labelText,
@@ -1825,7 +1831,6 @@
       renderWeatherBanner();
       buildRecommendations();
     } catch (err) {
-      manualMode = false;
       state.weather = fallbackWeatherForCity(labelText);
       saveState();
       renderWeatherBanner();
@@ -1857,7 +1862,6 @@
         const niceLabel = place.admin1 ? `${place.name} (${place.admin1})` : place.name;
         await fetchWeatherByCoords(place.latitude, place.longitude, niceLabel);
       } else {
-        manualMode = false;
         state.weather = fallbackWeatherForCity(trimmed);
         saveState();
         renderWeatherBanner();
@@ -1865,7 +1869,6 @@
         showToast('검색된 지역 기준으로 추정 날씨를 반영했습니다.');
       }
     } catch (e) {
-      manualMode = false;
       state.weather = fallbackWeatherForCity(trimmed);
       saveState();
       renderWeatherBanner();
@@ -1983,7 +1986,6 @@
           canvas.height = size;
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, size, size);
-          // Sample central garment area to reduce background wall influence
           const start = Math.floor(size * 0.25);
           const span = Math.floor(size * 0.5);
           const { data } = ctx.getImageData(start, start, span, span);
@@ -2016,7 +2018,6 @@
     });
   }
 
-  // AI Auto-tagging from photo pixels + garment name
   function analyzeGarmentWithAI(nameText, imgAnalysis = null) {
     const lower = (nameText || '').toLowerCase();
     let category = '상의';
@@ -2049,6 +2050,12 @@
 
     let style = '캐주얼';
     if (/블레이저|슬랙스|로퍼|셔츠|옥스포드/.test(lower)) style = '댄디·클래식';
+    else if (/올드머니|캐시미어|트위드|수트|정장/.test(lower)) style = '올드머니';
+    else if (/고프코어|바람막이|윈드브레이커|트레일|아웃도어|파카/.test(lower)) style = '고프코어';
+    else if (/y2k|크롭|로우라이즈|레트로|빈티지|부츠컷/.test(lower)) style = 'Y2K·레트로';
+    else if (/프레피|폴로|럭비|플리츠|치노/.test(lower)) style = '프레피·캠퍼스';
+    else if (/포엣|안경|롱스커트|가디건|브라운/.test(lower)) style = '포엣코어';
+    else if (/꾸안꾸|맨투맨|조거|후드집업/.test(lower)) style = '꾸안꾸';
     else if (/니트|코트|와이드|스니커즈|아이보리|차콜/.test(lower)) style = '미니멀';
     else if (/후드|피그먼트|스트릿|카고/.test(lower)) style = '스트릿';
 
@@ -2090,7 +2097,6 @@
     });
   }
 
-  // Closet rendering
   function getFilteredGarments() {
     const season = document.getElementById('filter-season').value;
     const color = document.getElementById('filter-color').value;
@@ -2127,7 +2133,7 @@
     if (!items.length) {
       grid.innerHTML = `
         <div class="empty-state">
-          <p style="font-size:15px;font-weight:700;margin:0 0 6px;">조건에 맞는 옷이 없습니다.</p>
+          <p style="font-size:15px;font-weight:700;margin:0 0 6px;">등록된 옷이 없거나 조건에 맞는 옷이 없습니다.</p>
           <p style="font-size:13px;margin:0 0 14px;">직접 찍은 옷 사진을 업로드하면 사진 색상을 분석해 디지털 옷장을 만들어 줍니다.</p>
           <button class="btn btn-primary btn-sm" onclick="document.getElementById('open-add-garment').click()">+ 옷 등록하기</button>
         </div>`;
@@ -2168,9 +2174,94 @@
     }).join('');
   }
 
-  // Recommendation Engine
   function isNeutralColor(family) {
     return ['블랙/차콜', '화이트/아이보리', '그레이', '베이지/브라운', '네이비/블루'].includes(family);
+  }
+
+  const HARMONY_GUIDES = {
+    balanced: {
+      hint: '차분한 기본 컬러에 포인트 색상을 한 가지 더해 과하지 않으면서도 균형 잡힌 인상을 만듭니다.',
+      reason: '기본 컬러와 포인트 색상의 균형을 맞춰 안정감 있으면서도 지루하지 않게 구성했습니다.'
+    },
+    monochrome: {
+      hint: '비슷한 명도·색상 계열로 통일해 길어 보이고 세련된 톤온톤 실루엣을 연출합니다.',
+      reason: '색상 간 명도·톤 차이를 줄인 톤온톤 조합으로 정돈되고 길어 보이는 인상을 살렸습니다.'
+    },
+    complementary: {
+      hint: '따뜻한 계열과 차가운 계열, 혹은 밝고 어두운 대비를 활용해 시선을 끄는 경쾌한 포인트 매치를 만듭니다.',
+      reason: '서로 다른 색온·명도 대비를 살린 보색·대비 매치로 활기차고 선명한 포인트를 주었습니다.'
+    },
+    analogous: {
+      hint: '색상환에서 인접한 계열(예: 베이지·브라운·카키, 네이비·블루·그레이)을 이어 부드럽게 흐르듯 매치합니다.',
+      reason: '인접한 색상 계열을 부드럽게 이어 자연스럽고 조화로운 컬러 흐름을 만들었습니다.'
+    },
+    minimal_black_white: {
+      hint: '블랙·차콜·화이트·아이보리·그레이 중심으로 깔끔하고 도시적인 모노크롬 룩을 구성합니다.',
+      reason: '블랙·화이트·그레이 중심의 모노크롬 조합으로 군더더기 없이 깔끔한 무드를 살렸습니다.'
+    },
+    earth_tone: {
+      hint: '베이지·브라운·카키·그린 등 자연에서 온 따뜻한 어스톤으로 포근하고 감성적인 분위기를 연출합니다.',
+      reason: '베이지·브라운·카키 등 어스톤 계열을 조합해 따뜻하고 차분한 감성을 담았습니다.'
+    },
+    any: {
+      hint: '색상 조합 제한 없이 기온과 체형, 스타일에 가장 잘 맞는 아이템을 자유롭게 조합합니다.',
+      reason: '색상 규칙을 열어두고 기온·체형·스타일 적합도를 최우선으로 조합했습니다.'
+    }
+  };
+
+  function updateHarmonyHint() {
+    const h = document.getElementById('rec-harmony')?.value || 'balanced';
+    const el = document.getElementById('harmony-type-hint');
+    if (el) {
+      el.textContent = HARMONY_GUIDES[h]?.hint || HARMONY_GUIDES.balanced.hint;
+    }
+  }
+
+  function scoreColorHarmony(g, top, harmony) {
+    if (!harmony || harmony === 'any') return 0;
+    const fam = g.colorFamily || '';
+    const warmFamilies = ['베이지/브라운', '레드/버건디/핑크', '화이트/아이보리'];
+    const coolFamilies = ['네이비/블루', '카키/그린'];
+    const monoFamilies = ['블랙/차콜', '화이트/아이보리', '그레이'];
+    const earthFamilies = ['베이지/브라운', '카키/그린', '화이트/아이보리'];
+    const analogMap = {
+      '베이지/브라운': ['베이지/브라운', '화이트/아이보리', '카키/그린', '레드/버건디/핑크'],
+      '네이비/블루': ['네이비/블루', '그레이', '화이트/아이보리', '카키/그린'],
+      '카키/그린': ['카키/그린', '베이지/브라운', '네이비/블루', '블랙/차콜'],
+      '블랙/차콜': ['블랙/차콜', '그레이', '화이트/아이보리', '네이비/블루'],
+      '화이트/아이보리': ['화이트/아이보리', '베이지/브라운', '네이비/블루', '그레이'],
+      '그레이': ['그레이', '블랙/차콜', '화이트/아이보리', '네이비/블루'],
+      '레드/버건디/핑크': ['레드/버건디/핑크', '블랙/차콜', '화이트/아이보리', '베이지/브라운']
+    };
+
+    if (harmony === 'minimal_black_white') {
+      return monoFamilies.includes(fam) ? 16 : -14;
+    }
+    if (harmony === 'earth_tone') {
+      return earthFamilies.includes(fam) ? 16 : -10;
+    }
+    if (harmony === 'monochrome') {
+      if (top && fam === top.colorFamily) return 14;
+      return isNeutralColor(fam) ? 8 : -6;
+    }
+    if (harmony === 'analogous') {
+      const baseFam = top?.colorFamily || '베이지/브라운';
+      const allowed = analogMap[baseFam] || [];
+      return allowed.includes(fam) ? 14 : -4;
+    }
+    if (harmony === 'complementary') {
+      if (!top) return 0;
+      const topWarm = warmFamilies.includes(top.colorFamily);
+      const itemWarm = warmFamilies.includes(fam);
+      const topCool = coolFamilies.includes(top.colorFamily);
+      const itemCool = coolFamilies.includes(fam);
+      if ((topWarm && itemCool) || (topCool && itemWarm)) return 15;
+      if ((top.colorFamily === '화이트/아이보리' && fam === '블랙/차콜') || (top.colorFamily === '블랙/차콜' && fam === '화이트/아이보리')) return 14;
+      return 0;
+    }
+    // balanced
+    if (fam === '레드/버건디/핑크' || fam === '카키/그린') return 8;
+    return isNeutralColor(fam) ? 6 : 0;
   }
 
   const BODY_TYPE_GUIDES = {
@@ -2233,8 +2324,8 @@
     return delta;
   }
 
-  function scoreGarment(g, temp, cond, stylePref, prioritizeLow, bodyType = '균형·보통') {
-    let score = 50 + scoreGarmentForBodyType(g, bodyType);
+  function scoreGarment(g, temp, cond, stylePref, prioritizeLow, bodyType = '균형·보통', harmony = 'balanced', top = null) {
+    let score = 50 + scoreGarmentForBodyType(g, bodyType) + scoreColorHarmony(g, top, harmony);
     const seasons = g.seasons || [];
 
     if (temp >= 23) {
@@ -2256,8 +2347,22 @@
       score -= 12;
     }
 
-    if (stylePref !== '전체' && g.style === stylePref) {
-      score += 18;
+    if (stylePref !== '전체') {
+      if (g.style === stylePref) {
+        score += 20;
+      } else if (stylePref === '꾸안꾸' && ['캐주얼', '미니멀', '프레피·캠퍼스'].includes(g.style)) {
+        score += 8;
+      } else if (stylePref === '올드머니' && ['댄디·클래식', '미니멀', '포엣코어'].includes(g.style)) {
+        score += 9;
+      } else if (stylePref === '고프코어' && ['스트릿', '캐주얼'].includes(g.style)) {
+        score += 8;
+      } else if (stylePref === 'Y2K·레트로' && ['스트릿', '프레피·캠퍼스'].includes(g.style)) {
+        score += 8;
+      } else if (stylePref === '프레피·캠퍼스' && ['댄디·클래식', '꾸안꾸'].includes(g.style)) {
+        score += 8;
+      } else if (stylePref === '포엣코어' && ['올드머니', '미니멀', '꾸안꾸'].includes(g.style)) {
+        score += 8;
+      }
     }
 
     const wear = g.wearCount || 0;
@@ -2287,7 +2392,7 @@
       신발: state.garments.filter(g => g.category === '신발')
     };
 
-    const pickBest = (list, filterFn = null) => {
+    const pickBest = (list, filterFn = null, refTop = null) => {
       const pool = filterFn ? list.filter(filterFn) : list;
       const targetList = pool.length ? pool : list;
       if (!targetList.length) return null;
@@ -2296,30 +2401,46 @@
           if (a.id === focusGarmentId) return -1;
           if (b.id === focusGarmentId) return 1;
         }
-        return scoreGarment(b, temp, cond, stylePref, prioritizeLow, bodyType) - scoreGarment(a, temp, cond, stylePref, prioritizeLow, bodyType);
+        return scoreGarment(b, temp, cond, stylePref, prioritizeLow, bodyType, harmony, refTop) - scoreGarment(a, temp, cond, stylePref, prioritizeLow, bodyType, harmony, refTop);
       });
       return sorted[0];
     };
 
     const needsOuter = temp <= 17 || cond === 'cold';
-    const top = pickBest(byCat.상의);
+    const top = pickBest(byCat.상의, null, null);
     const bottom = pickBest(byCat.하의, g => {
       if (harmony === 'monochrome' && top) {
         return isNeutralColor(g.colorFamily) || g.colorFamily === top.colorFamily;
       }
       return true;
-    });
-    const outer = needsOuter ? pickBest(byCat.아우터) : null;
-    const shoes = pickBest(byCat.신발);
+    }, top);
+    const outer = needsOuter ? pickBest(byCat.아우터, null, top) : null;
+    const shoes = pickBest(byCat.신발, null, top);
 
     const chosen = [top, bottom, outer, shoes].filter(Boolean);
     const lowCountInOutfit = chosen.filter(g => (g.wearCount || 0) <= 1).length;
 
+    const STYLE_NOTES = {
+      '꾸안꾸': '꾸민 듯 안 꾸민 듯 자연스럽고 편안한 무드를 살려 일상에서도 부담 없이 입을 수 있게 구성했습니다.',
+      '올드머니': '과한 로고 없이 정돈된 핏과 차분한 톤으로 클래식하고 품격 있는 분위기를 맞췄습니다.',
+      '고프코어': '아웃도어·윈드브레이커·실용적인 핏 감성을 살려 활동성과 트렌디함을 함께 잡았습니다.',
+      'Y2K·레트로': '레트로·빈티지한 비율과 개성 있는 포인트 무드를 반영해 경쾌한 감성을 더했습니다.',
+      '프레피·캠퍼스': '폴로·셔츠·단정한 실루엣을 중심으로 캠퍼스·일상에 어울리는 클래식 스포티 무드를 담았습니다.',
+      '포엣코어': '니트·차분한 컬러·서정적인 실루엣으로 감성적이고 지적인 분위기를 연출하도록 골랐습니다.'
+    };
+
     const reasons = [];
     reasons.push(`${state.weather.cityLabel} 현재 ${temp}°C(${state.weather.statusText})에 맞춰 ${needsOuter ? '아우터를 포함한 레이어드' : '가벼운 착용감'}을 중심으로 골랐습니다.`);
     reasons.push(`[${bodyType} 기준] ${BODY_TYPE_GUIDES[bodyType]?.reason || BODY_TYPE_GUIDES['균형·보통'].reason}`);
-    if (stylePref !== '전체') reasons.push(`선택한 '${stylePref}' 스타일과 '${occasion}' 상황에 어울리는 아이템을 우선 반영했습니다.`);
-    else reasons.push(`'${occasion}' 외출 목적에 맞춰 단정함과 활동성의 균형을 잡았습니다.`);
+    if (HARMONY_GUIDES[harmony]) {
+      reasons.push(`[색상 조합] ${HARMONY_GUIDES[harmony].reason}`);
+    }
+    if (stylePref !== '전체') {
+      reasons.push(`선택한 '${stylePref}' 스타일과 '${occasion}' 상황에 어울리는 아이템을 우선 반영했습니다.`);
+      if (STYLE_NOTES[stylePref]) reasons.push(STYLE_NOTES[stylePref]);
+    } else {
+      reasons.push(`'${occasion}' 외출 목적에 맞춰 단정함과 활동성의 균형을 잡았습니다.`);
+    }
     if (lowCountInOutfit > 0) {
       reasons.push(`옷장 속 저활용·미착용 의류 ${lowCountInOutfit}벌을 함께 조합해 새 옷 없이도 새로운 인상을 낼 수 있도록 구성했습니다.`);
     }
@@ -2335,7 +2456,6 @@
       reason: reasons.join(' ')
     };
 
-    // Build 2 quick alternatives
     alternativeRecommendations = [0, 1].map(idx => {
       const altTop = byCat.상의[(idx + 1) % Math.max(1, byCat.상의.length)] || top;
       const altBottom = byCat.하의[(idx + 1) % Math.max(1, byCat.하의.length)] || bottom;
@@ -2450,7 +2570,6 @@
     });
   }
 
-
   function makeBlankOutfitCover(titleText) {
     const safeTitle = String(titleText || 'MY OUTFIT').slice(0, 16);
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160">
@@ -2465,7 +2584,7 @@
     const fillSelect = (elId, cat, optionalLabel) => {
       const el = document.getElementById(elId);
       const list = state.garments.filter(g => g.category === cat);
-      const head = optionalLabel ? `<option value="">${optionalLabel}</option>` : `<option value="">선택 안 함</option>`;
+      const head = `<option value="">${optionalLabel}</option>`;
       el.innerHTML = head + list.map(g => `<option value="${escapeAttr(g.id)}">${escapeHtml(g.name)}</option>`).join('');
     };
     fillSelect('pick-top', '상의', '상의 선택 안 함');
@@ -2561,7 +2680,6 @@
     recordOutfitLog(item.garmentIds, item.occasion || '일상', item.memo || `${item.title} 코디 착용`);
   };
 
-  // Logging & Analytics
   function recordOutfitLog(garmentIds, occasion, memo = '') {
     const uniqueIds = [...new Set(garmentIds)];
     const matched = state.garments.filter(g => uniqueIds.includes(g.id));
@@ -2661,7 +2779,6 @@
       : '<div style="padding:24px;text-align:center;color:var(--muted);font-size:13px;">아직 등록된 착용 기록이 없습니다. 추천 코디에서 "이 코디로 오늘 입기"를 눌러보세요.</div>';
   }
 
-  // Modal helpers
   function openGarmentModal(garment = null) {
     const modal = document.getElementById('garment-modal');
     const title = document.getElementById('garment-modal-title');
@@ -2723,7 +2840,6 @@
     document.getElementById('log-modal').classList.remove('open');
   }
 
-  // Global window handlers for inline card buttons
   window.__wearOnce = (id) => {
     const g = state.garments.find(item => item.id === id);
     if (!g) return;
@@ -2783,7 +2899,6 @@
     return String(str || '').replace(/"/g, '&quot;');
   }
 
-  // Event bindings
   document.querySelectorAll('.nav-tab').forEach(tab => {
     tab.addEventListener('click', () => switchView(tab.getAttribute('data-view')));
   });
@@ -2810,10 +2925,9 @@
     state.logs = [];
     saveState();
     renderAll();
-    showToast('옷장이 초기화되었습니다. 찍은 옷 사진을 등록해 보세요.');
+    showToast('옷장이 비워졌습니다. 찍은 옷 사진을 등록해 보세요.');
   });
 
-  // Weather controls
   document.getElementById('city-preset').addEventListener('change', (e) => {
     document.getElementById('city-search').value = '';
     fetchWeatherByCityName(e.target.value);
@@ -2876,12 +2990,9 @@
     fetchWeatherByCityName(state.city || '인천');
   });
 
-  // Garment Modal events
   document.getElementById('open-add-garment').addEventListener('click', () => openGarmentModal());
   document.getElementById('close-garment-modal').addEventListener('click', closeGarmentModal);
   document.getElementById('cancel-garment-modal').addEventListener('click', closeGarmentModal);
-
-  let lastPhotoAnalysis = null;
 
   async function handleSelectedPhotoFile(file) {
     if (!file) return;
@@ -2988,7 +3099,6 @@
     renderAll();
   });
 
-  // Recommendation & Log Modal events
   const bodySelectEl = document.getElementById('rec-body-type');
   if (bodySelectEl) {
     bodySelectEl.value = state.bodyType || '균형·보통';
@@ -2999,7 +3109,12 @@
     });
   }
 
-  ['rec-occasion', 'rec-style', 'rec-harmony', 'rec-prioritize-low'].forEach(id => {
+  updateHarmonyHint();
+  document.getElementById('rec-harmony').addEventListener('change', () => {
+    updateHarmonyHint();
+    buildRecommendations();
+  });
+  ['rec-occasion', 'rec-style', 'rec-prioritize-low'].forEach(id => {
     document.getElementById(id).addEventListener('change', () => buildRecommendations());
   });
   document.getElementById('btn-generate-outfit').addEventListener('click', () => buildRecommendations());
@@ -3021,7 +3136,6 @@
     recordOutfitLog(checkedIds, occasion, memo);
     closeLogModal();
   });
-
 
   document.getElementById('open-custom-outfit').addEventListener('click', openCustomOutfitModal);
   document.getElementById('open-custom-outfit-2').addEventListener('click', openCustomOutfitModal);
@@ -3092,7 +3206,6 @@
     showToast(`'${title}' 코디가 저장되었습니다.`);
   });
 
-  // Initial render & automatic weather fetch
   renderAll();
   buildRecommendations();
   fetchWeatherByCityName(state.city || '인천');
