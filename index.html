@@ -1271,6 +1271,9 @@
           <option value="겨울">겨울</option>
           <option value="사계절">사계절</option>
         </select>
+        <select class="select" id="filter-subtype" aria-label="세부 종류 필터">
+          <option value="전체">모든 세부 종류</option>
+        </select>
         <select class="select" id="filter-color" aria-label="색상 계열 필터">
           <option value="전체">모든 색상</option>
           <option value="블랙/차콜">블랙/차콜</option>
@@ -1486,6 +1489,10 @@
             <option value="아우터">아우터</option>
             <option value="신발">신발</option>
           </select>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="garment-subtype">세부 종류</label>
+          <select class="select" id="garment-subtype" style="width:100%;"></select>
         </div>
       </div>
 
@@ -2097,18 +2104,89 @@
     });
   }
 
+  const SUBTYPE_OPTIONS = {
+    '상의': ['반팔', '긴팔', '니트', '셔츠', '맨투맨', '후드', '블라우스'],
+    '하의': ['데님·청바지', '슬랙스', '치노·면바지', '카고·조거', '스커트', '반바지'],
+    '아우터': ['자켓', '블레이저', '코트', '패딩', '가디건', '바람막이', '후드집업'],
+    '신발': ['스니커즈', '로퍼', '부츠', '샌들·슬리퍼', '러닝화']
+  };
+
+  function detectSubtype(nameText, category) {
+    const lower = (nameText || '').toLowerCase();
+    if (category === '상의') {
+      if (/니트|스웨터|캐시미어|knit|sweater/.test(lower)) return '니트';
+      if (/셔츠|옥스포드|shirt|oxford/.test(lower)) return '셔츠';
+      if (/맨투맨|스웻셔츠|sweatshirt/.test(lower)) return '맨투맨';
+      if (/후드|hoodie/.test(lower)) return '후드';
+      if (/블라우스|blouse/.test(lower)) return '블라우스';
+      if (/반팔|반소매|숏슬리브|short sleeve/.test(lower)) return '반팔';
+      return '긴팔';
+    }
+    if (category === '하의') {
+      if (/데님|청바지|진|denim|jeans/.test(lower)) return '데님·청바지';
+      if (/슬랙스|slacks/.test(lower)) return '슬랙스';
+      if (/카고|조거|트레이닝|cargo|jogger/.test(lower)) return '카고·조거';
+      if (/스커트|치마|skirt/.test(lower)) return '스커트';
+      if (/반바지|쇼츠|shorts/.test(lower)) return '반바지';
+      return '치노·면바지';
+    }
+    if (category === '아우터') {
+      if (/코트|coat|트렌치/.test(lower)) return '코트';
+      if (/패딩|다운|padding|down/.test(lower)) return '패딩';
+      if (/블레이저|blazer/.test(lower)) return '블레이저';
+      if (/가디건|cardigan/.test(lower)) return '가디건';
+      if (/바람막이|윈드브레이커|windbreaker/.test(lower)) return '바람막이';
+      if (/후드집업|zip-up/.test(lower)) return '후드집업';
+      return '자켓';
+    }
+    if (/로퍼|loafer/.test(lower)) return '로퍼';
+    if (/부츠|워커|boots/.test(lower)) return '부츠';
+    if (/샌들|슬리퍼|sandal|slipper/.test(lower)) return '샌들·슬리퍼';
+    if (/러닝|런닝|트레일|running/.test(lower)) return '러닝화';
+    return '스니커즈';
+  }
+
+  function populateSubtypeSelect(category, selectedValue = '') {
+    const sel = document.getElementById('garment-subtype');
+    if (!sel) return;
+    const opts = SUBTYPE_OPTIONS[category] || ['기타'];
+    sel.innerHTML = opts.map(o => `<option value="${escapeAttr(o)}">${escapeHtml(o)}</option>`).join('');
+    if (selectedValue && opts.includes(selectedValue)) {
+      sel.value = selectedValue;
+    } else {
+      sel.value = opts[0];
+    }
+  }
+
+  function syncClosetSubtypeFilter() {
+    const filterSel = document.getElementById('filter-subtype');
+    if (!filterSel) return;
+    const prev = filterSel.value;
+    const pool = activeCategory === '전체'
+      ? Object.values(SUBTYPE_OPTIONS).flat()
+      : (SUBTYPE_OPTIONS[activeCategory] || []);
+    const unique = [...new Set(pool)];
+    filterSel.innerHTML = `<option value="전체">모든 세부 종류</option>` +
+      unique.map(u => `<option value="${escapeAttr(u)}">${escapeHtml(u)}</option>`).join('');
+    if (unique.includes(prev)) filterSel.value = prev;
+    else filterSel.value = '전체';
+  }
+
   function getFilteredGarments() {
     const season = document.getElementById('filter-season').value;
+    const subtype = document.getElementById('filter-subtype')?.value || '전체';
     const color = document.getElementById('filter-color').value;
     const sort = document.getElementById('sort-garments').value;
     const query = document.getElementById('search-garments').value.trim().toLowerCase();
 
     let list = state.garments.filter(g => {
       if (activeCategory !== '전체' && g.category !== activeCategory) return false;
+      const gSubtype = g.subtype || detectSubtype(g.name, g.category);
+      if (subtype !== '전체' && gSubtype !== subtype) return false;
       if (season !== '전체' && g.season !== season && !(Array.isArray(g.seasons) && g.seasons.includes(season))) return false;
       if (color !== '전체' && g.colorFamily !== color) return false;
       if (query) {
-        const hay = `${g.name} ${g.category} ${g.colorLabel || ''} ${g.colorFamily} ${g.style} ${(g.seasons || []).join(' ')}`.toLowerCase();
+        const hay = `${g.name} ${g.category} ${gSubtype} ${g.colorLabel || ''} ${g.colorFamily} ${g.style} ${(g.seasons || []).join(' ')}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
       return true;
@@ -2150,7 +2228,7 @@
           <div class="garment-thumb">
             <img src="${imgSrc}" alt="${escapeHtml(g.name)}" />
             <span class="wear-badge ${isLow ? 'low' : ''}">${wear === 0 ? '미착용' : `착용 ${wear}회`}</span>
-            <span class="cat-chip">${escapeHtml(g.category)}</span>
+            <span class="cat-chip">${escapeHtml(g.category)} · ${escapeHtml(g.subtype || detectSubtype(g.name, g.category))}</span>
           </div>
           <div class="garment-body">
             <h3 class="garment-name">${escapeHtml(g.name)}</h3>
@@ -2328,19 +2406,32 @@
     let score = 50 + scoreGarmentForBodyType(g, bodyType) + scoreColorHarmony(g, top, harmony);
     const seasons = g.seasons || [];
 
+    const subtype = g.subtype || detectSubtype(g.name, g.category);
     if (temp >= 23) {
       if (seasons.includes('여름')) score += 24;
       if (seasons.includes('봄')) score += 10;
       if (g.category === '아우터') score -= 35;
+      if (g.category === '상의' && subtype === '반팔') score += 16;
+      if (g.category === '상의' && (subtype === '니트' || subtype === '긴팔')) score -= 12;
+      if (g.category === '하의' && (subtype === '반바지' || subtype === '치노·면바지' || subtype === '스커트')) score += 10;
     } else if (temp >= 17) {
       if (seasons.includes('봄') || seasons.includes('가을')) score += 22;
       if (g.category === '아우터') score -= 8;
+      if (g.category === '상의' && (subtype === '긴팔' || subtype === '셔츠' || subtype === '맨투맨')) score += 12;
+      if (g.category === '아우터' && (subtype === '가디건' || subtype === '바람막이' || subtype === '자켓')) score += 10;
+      if (g.category === '아우터' && subtype === '패딩') score -= 18;
     } else if (temp >= 10) {
       if (seasons.includes('가을') || seasons.includes('봄')) score += 22;
       if (g.category === '아우터') score += 14;
+      if (g.category === '상의' && (subtype === '니트' || subtype === '긴팔' || subtype === '셔츠')) score += 12;
+      if (g.category === '아우터' && (subtype === '코트' || subtype === '자켓' || subtype === '블레이저' || subtype === '가디건')) score += 12;
+      if (g.category === '아우터' && subtype === '패딩') score -= 8;
     } else {
       if (seasons.includes('겨울')) score += 28;
       if (g.category === '아우터') score += 20;
+      if (g.category === '상의' && (subtype === '니트' || subtype === '후드' || subtype === '맨투맨')) score += 14;
+      if (g.category === '아우터' && (subtype === '패딩' || subtype === '코트')) score += 16;
+      if (g.category === '상의' && subtype === '반팔') score -= 16;
     }
 
     if (cond === 'rain' && g.category === '하의' && g.colorFamily === '화이트/아이보리') {
@@ -2519,7 +2610,7 @@
               </div>
               <div class="slot-info">
                 <strong>${escapeHtml(s.item.name)}</strong>
-                <span>${escapeHtml(s.item.colorLabel || s.item.colorFamily)} · ${escapeHtml(s.item.style || '')}</span>
+                <span>${escapeHtml(s.item.subtype || detectSubtype(s.item.name, s.item.category))} · ${escapeHtml(s.item.colorLabel || s.item.colorFamily)} · ${escapeHtml(s.item.style || '')}</span>
               </div>
             </div>`;
         }).join('')}
@@ -2702,7 +2793,8 @@
     });
 
     saveState();
-    renderAll();
+    syncClosetSubtypeFilter();
+  renderAll();
     showToast(`${matched.length}벌의 착용 횟수가 늘어나고 오늘 기록에 저장되었습니다.`);
   }
 
@@ -2790,6 +2882,7 @@
       document.getElementById('garment-id').value = garment.id;
       document.getElementById('garment-name').value = garment.name;
       document.getElementById('garment-category').value = garment.category;
+      populateSubtypeSelect(garment.category, garment.subtype || detectSubtype(garment.name, garment.category));
       document.getElementById('garment-color-family').value = garment.colorFamily || '화이트/아이보리';
       document.getElementById('garment-color-hex').value = garment.hex || '#efe7d6';
       document.getElementById('garment-color-label').value = garment.colorLabel || '';
@@ -2804,6 +2897,7 @@
     } else {
       title.textContent = '새 옷 등록';
       document.getElementById('garment-id').value = '';
+      populateSubtypeSelect('상의', '긴팔');
       document.getElementById('garment-color-hex').value = '#efe7d6';
       document.getElementById('garment-wear-count').value = 0;
       draftImageData = makeIllustration('상의', '#efe7d6', '새 옷');
@@ -2910,11 +3004,16 @@
       document.querySelectorAll('#category-pills .pill').forEach(p => p.classList.remove('active'));
       pill.classList.add('active');
       activeCategory = pill.getAttribute('data-cat');
+      syncClosetSubtypeFilter();
       renderCloset();
     });
   });
 
-  ['filter-season', 'filter-color', 'sort-garments'].forEach(id => {
+  document.getElementById('garment-category').addEventListener('change', (e) => {
+    populateSubtypeSelect(e.target.value);
+  });
+
+  ['filter-subtype', 'filter-season', 'filter-color', 'sort-garments'].forEach(id => {
     document.getElementById(id).addEventListener('change', renderCloset);
   });
   document.getElementById('search-garments').addEventListener('input', renderCloset);
@@ -3002,6 +3101,7 @@
       lastPhotoAnalysis = await extractDominantColorFromImage(draftImageData);
       const ai = analyzeGarmentWithAI(document.getElementById('garment-name').value, lastPhotoAnalysis);
       document.getElementById('garment-category').value = ai.category;
+      populateSubtypeSelect(ai.category, detectSubtype(document.getElementById('garment-name').value, ai.category));
       document.getElementById('garment-color-family').value = ai.colorFamily;
       document.getElementById('garment-color-hex').value = ai.hex;
       document.getElementById('garment-color-label').value = ai.colorLabel;
@@ -3042,7 +3142,9 @@
       lastPhotoAnalysis = await extractDominantColorFromImage(draftImageData);
     }
     const ai = analyzeGarmentWithAI(nameVal, lastPhotoAnalysis);
+    const detectedSub = detectSubtype(nameVal, ai.category);
     document.getElementById('garment-category').value = ai.category;
+    populateSubtypeSelect(ai.category, detectedSub);
     document.getElementById('garment-color-family').value = ai.colorFamily;
     document.getElementById('garment-color-hex').value = ai.hex;
     document.getElementById('garment-color-label').value = ai.colorLabel;
@@ -3051,10 +3153,10 @@
       cb.checked = ai.seasons.includes(cb.value);
     });
     if (!document.getElementById('garment-file').files?.length && !draftImageData.startsWith('data:image/jpeg')) {
-      draftImageData = makeIllustration(ai.category, ai.hex, nameVal || ai.category);
+      draftImageData = makeIllustration(ai.category, ai.hex, nameVal || detectedSub);
       document.getElementById('garment-preview-img').src = draftImageData;
     }
-    document.getElementById('ai-analyze-status').textContent = `AI 태그 적용 완료 (${ai.category} / ${ai.colorLabel})`;
+    document.getElementById('ai-analyze-status').textContent = `AI 태그 적용 완료 (${ai.category} · ${detectedSub} / ${ai.colorLabel})`;
   });
 
   document.getElementById('garment-form').addEventListener('submit', (e) => {
@@ -3063,6 +3165,7 @@
     const name = document.getElementById('garment-name').value.trim();
     if (!name) return;
     const category = document.getElementById('garment-category').value;
+    const subtype = document.getElementById('garment-subtype')?.value || detectSubtype(name, category);
     const colorFamily = document.getElementById('garment-color-family').value;
     const hex = document.getElementById('garment-color-hex').value;
     const colorLabel = document.getElementById('garment-color-label').value.trim() || colorFamily;
@@ -3077,7 +3180,7 @@
       if (idx !== -1) {
         state.garments[idx] = {
           ...state.garments[idx],
-          name, category, colorFamily, hex, colorLabel, style, wearCount,
+          name, category, subtype, colorFamily, hex, colorLabel, style, wearCount,
           seasons: seasons.length ? seasons : ['봄', '가을'],
           image: imgToSave
         };
@@ -3086,7 +3189,7 @@
     } else {
       state.garments.unshift({
         id: 'g-' + Date.now(),
-        name, category, colorFamily, hex, colorLabel, style, wearCount,
+        name, category, subtype, colorFamily, hex, colorLabel, style, wearCount,
         seasons: seasons.length ? seasons : ['봄', '가을'],
         image: imgToSave,
         createdAt: Date.now()
