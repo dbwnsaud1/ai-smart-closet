@@ -1160,6 +1160,7 @@
     </nav>
 
     <div class="header-actions">
+      <button class="btn btn-sm" id="open-profile-setup" title="성별·체형 프로필 설정">👤 <span id="header-profile-badge">성별·체형 설정</span></button>
       <button class="btn btn-primary" id="open-add-garment">+ 옷 등록</button>
     </div>
   </div>
@@ -1322,6 +1323,15 @@
             <option value="일상·산책">일상 · 산책</option>
             <option value="약속·데이트">약속 · 모임</option>
             <option value="발표·면접">발표 · 단정한 자리</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="rec-gender">성별 구별</label>
+          <select class="select" id="rec-gender" style="width:100%;">
+            <option value="미선택">구별 안 함 / 자유 선택</option>
+            <option value="여성">여성</option>
+            <option value="남성">남성</option>
           </select>
         </div>
 
@@ -1661,6 +1671,47 @@
   </div>
 </div>
 
+<!-- Initial Profile Setup Modal (Gender & Body Type) -->
+<div class="modal-backdrop" id="profile-setup-modal" role="dialog" aria-modal="true" aria-labelledby="profile-setup-title">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3 id="profile-setup-title">첫 방문 스타일 프로필 설정</h3>
+      <button class="btn btn-ghost btn-sm" id="close-profile-setup-modal" title="나중에 설정">✕</button>
+    </div>
+    <form id="profile-setup-form">
+      <p style="margin:0 0 14px;font-size:13px;color:var(--ink-2);">
+        성별과 체형을 먼저 설정해 두면 코디 추천에서 실루엣과 아이템 균형을 더 자연스럽게 맞춰드립니다. (상단 버튼으로 언제든 다시 수정 가능)
+      </p>
+      <div class="field-group">
+        <label class="field-label" for="setup-gender">성별 구별</label>
+        <select class="select" id="setup-gender" style="width:100%;">
+          <option value="미선택">구별 안 함 / 자유 선택</option>
+          <option value="여성">여성</option>
+          <option value="남성">남성</option>
+        </select>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="setup-body-type">내 체형 선택</label>
+        <select class="select" id="setup-body-type" style="width:100%;">
+          <option value="균형·보통">균형 · 보통 체형</option>
+          <option value="어깨·상체 발달">어깨 · 상체 발달형</option>
+          <option value="하체·골반 발달">하체 · 골반 발달형</option>
+          <option value="슬림·왜소">슬림 · 마른 체형</option>
+          <option value="통통·볼륨">통통 · 볼륨 체형</option>
+        </select>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="setup-body-note">체형 상세 메모 (선택)</label>
+        <input class="input" type="text" id="setup-body-note" placeholder="예: 163cm, 상체보다 하체 여백이 있는 편 / 178cm, 어깨가 넓은 편" style="width:100%;" />
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn" id="skip-profile-setup">나중에 하기</button>
+        <button type="submit" class="btn btn-primary">프로필 저장하고 시작</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
@@ -1720,7 +1771,12 @@
             garments: parsed.garments,
             logs: Array.isArray(parsed.logs) ? parsed.logs : [],
             customOutfits: Array.isArray(parsed.customOutfits) ? parsed.customOutfits : [],
+            gender: parsed.gender || '미선택',
             bodyType: parsed.bodyType || '균형·보통',
+            bodyNote: parsed.bodyNote || '',
+            profileSetupDone: Boolean(parsed.profileSetupDone),
+            recentOutfitSignatures: Array.isArray(parsed.recentOutfitSignatures) ? parsed.recentOutfitSignatures : [],
+            rotationCounter: Number(parsed.rotationCounter) || 0,
             city: parsed.city || '인천',
             weather: parsed.weather || {
               cityLabel: '인천광역시',
@@ -1738,7 +1794,12 @@
       garments: [],
       logs: [],
       customOutfits: [],
+      gender: '미선택',
       bodyType: '균형·보통',
+      bodyNote: '',
+      profileSetupDone: false,
+      recentOutfitSignatures: [],
+      rotationCounter: 0,
       city: '인천',
       weather: {
         cityLabel: '인천광역시',
@@ -2375,6 +2436,49 @@
     }
   }
 
+  function syncProfileUI() {
+    const gSel = document.getElementById('rec-gender');
+    const bSel = document.getElementById('rec-body-type');
+    if (gSel) gSel.value = state.gender || '미선택';
+    if (bSel) bSel.value = state.bodyType || '균형·보통';
+    const badge = document.getElementById('header-profile-badge');
+    if (badge) {
+      const gText = state.gender && state.gender !== '미선택' ? state.gender : '성별 미지정';
+      const bText = state.bodyType || '균형·보통';
+      badge.textContent = `${gText} · ${bText}`;
+    }
+    updateBodyTypeHint();
+  }
+
+  function openProfileSetupModal() {
+    document.getElementById('setup-gender').value = state.gender || '미선택';
+    document.getElementById('setup-body-type').value = state.bodyType || '균형·보통';
+    document.getElementById('setup-body-note').value = state.bodyNote || '';
+    document.getElementById('profile-setup-modal').classList.add('open');
+  }
+
+  function closeProfileSetupModal(markDone = true) {
+    if (markDone) {
+      state.profileSetupDone = true;
+      saveState();
+    }
+    document.getElementById('profile-setup-modal').classList.remove('open');
+  }
+
+  function scoreGarmentForGender(g, gender) {
+    if (!gender || gender === '미선택') return 0;
+    const sub = g.subtype || detectSubtype(g.name, g.category);
+    const nameLower = String(g.name || '').toLowerCase();
+    let delta = 0;
+    if (gender === '여성') {
+      if (['스커트', '블라우스', '가디건'].includes(sub) || /원피스|크롭|플리츠|스커트|블라우스/.test(nameLower)) delta += 10;
+    } else if (gender === '남성') {
+      if (['셔츠', '슬랙스', '치노·면바지', '블레이저', '맨투맨', '후드'].includes(sub) || /옥스포드|치노|슬랙스|블레이저/.test(nameLower)) delta += 8;
+      if (sub === '스커트' || sub === '블라우스') delta -= 14;
+    }
+    return delta;
+  }
+
   function scoreGarmentForBodyType(g, bodyType) {
     const nameLower = String(g.name || '').toLowerCase();
     const style = g.style || '';
@@ -2403,7 +2507,7 @@
   }
 
   function scoreGarment(g, temp, cond, stylePref, prioritizeLow, bodyType = '균형·보통', harmony = 'balanced', top = null) {
-    let score = 50 + scoreGarmentForBodyType(g, bodyType) + scoreColorHarmony(g, top, harmony);
+    let score = 50 + scoreGarmentForGender(g, state.gender) + scoreGarmentForBodyType(g, bodyType) + scoreColorHarmony(g, top, harmony);
     const seasons = g.seasons || [];
 
     const subtype = g.subtype || detectSubtype(g.name, g.category);
@@ -2466,10 +2570,20 @@
     return score + (Math.random() * 8 - 4);
   }
 
+  function getOutfitSignature(items) {
+    return items.filter(Boolean).map(x => x.id).sort().join('|');
+  }
+
   function buildRecommendations(focusGarmentId = null) {
+    state.rotationCounter = (Number(state.rotationCounter) || 0) + 1;
+    const rotSeed = state.rotationCounter;
+    const recentSet = new Set(state.recentOutfitSignatures || []);
+
     const temp = state.weather.temp;
     const cond = state.weather.cond;
     const occasion = document.getElementById('rec-occasion').value;
+    const gender = document.getElementById('rec-gender')?.value || state.gender || '미선택';
+    state.gender = gender;
     const bodyType = document.getElementById('rec-body-type')?.value || state.bodyType || '균형·보통';
     state.bodyType = bodyType;
     const stylePref = document.getElementById('rec-style').value;
@@ -2483,30 +2597,67 @@
       신발: state.garments.filter(g => g.category === '신발')
     };
 
-    const pickBest = (list, filterFn = null, refTop = null) => {
+    const rankCandidates = (list, filterFn = null, refTop = null, offsetShift = 0) => {
       const pool = filterFn ? list.filter(filterFn) : list;
       const targetList = pool.length ? pool : list;
-      if (!targetList.length) return null;
-      const sorted = [...targetList].sort((a, b) => {
+      if (!targetList.length) return [];
+      const scored = [...targetList].sort((a, b) => {
         if (focusGarmentId) {
           if (a.id === focusGarmentId) return -1;
           if (b.id === focusGarmentId) return 1;
         }
-        return scoreGarment(b, temp, cond, stylePref, prioritizeLow, bodyType, harmony, refTop) - scoreGarment(a, temp, cond, stylePref, prioritizeLow, bodyType, harmony, refTop);
+        const sa = scoreGarment(a, temp, cond, stylePref, prioritizeLow, bodyType, harmony, refTop) + ((rotSeed * 7 + offsetShift) % 13) - 6;
+        const sb = scoreGarment(b, temp, cond, stylePref, prioritizeLow, bodyType, harmony, refTop) + ((rotSeed * 11 + offsetShift) % 13) - 6;
+        return sb - sa;
       });
-      return sorted[0];
+      if (scored.length > 1 && !focusGarmentId) {
+        const shift = (rotSeed + offsetShift) % scored.length;
+        return [...scored.slice(shift), ...scored.slice(0, shift)];
+      }
+      return scored;
     };
 
     const needsOuter = temp <= 17 || cond === 'cold';
-    const top = pickBest(byCat.상의, null, null);
-    const bottom = pickBest(byCat.하의, g => {
-      if (harmony === 'monochrome' && top) {
-        return isNeutralColor(g.colorFamily) || g.colorFamily === top.colorFamily;
+    const topCands = rankCandidates(byCat.상의, null, null, 0);
+    const bottomCandsBase = rankCandidates(byCat.하의, g => {
+      if (harmony === 'monochrome' && topCands[0]) {
+        return isNeutralColor(g.colorFamily) || g.colorFamily === topCands[0].colorFamily;
       }
       return true;
-    }, top);
-    const outer = needsOuter ? pickBest(byCat.아우터, null, top) : null;
-    const shoes = pickBest(byCat.신발, null, top);
+    }, topCands[0], 1);
+    const outerCands = needsOuter ? rankCandidates(byCat.아우터, null, topCands[0], 2) : [null];
+    const shoesCands = rankCandidates(byCat.신발, null, topCands[0], 3);
+
+    let top = topCands[0] || null;
+    let bottom = bottomCandsBase[0] || null;
+    let outer = outerCands[0] || null;
+    let shoes = shoesCands[0] || null;
+
+    // Try candidate combinations to pick one not recently shown
+    const maxAttempts = Math.min(24, Math.max(1, (topCands.length || 1) * (bottomCandsBase.length || 1) * (shoesCands.length || 1)));
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const t = topCands.length ? topCands[(attempt + rotSeed) % topCands.length] : null;
+      const b = bottomCandsBase.length ? bottomCandsBase[(Math.floor(attempt / Math.max(1, topCands.length || 1)) + rotSeed) % bottomCandsBase.length] : null;
+      const o = needsOuter && outerCands.filter(Boolean).length
+        ? outerCands.filter(Boolean)[(attempt + rotSeed) % outerCands.filter(Boolean).length]
+        : null;
+      const s = shoesCands.length ? shoesCands[(attempt * 2 + rotSeed) % shoesCands.length] : null;
+      const candItems = [t, b, o, s].filter(Boolean);
+      const sig = getOutfitSignature(candItems);
+      if (sig && !recentSet.has(sig)) {
+        top = t; bottom = b; outer = o; shoes = s;
+        break;
+      }
+      if (attempt === 0) {
+        top = t; bottom = b; outer = o; shoes = s;
+      }
+    }
+
+    const activeSig = getOutfitSignature([top, bottom, outer, shoes]);
+    if (activeSig) {
+      state.recentOutfitSignatures = [activeSig, ...state.recentOutfitSignatures.filter(x => x !== activeSig)].slice(0, 6);
+      saveState();
+    }
 
     const chosen = [top, bottom, outer, shoes].filter(Boolean);
     const lowCountInOutfit = chosen.filter(g => (g.wearCount || 0) <= 1).length;
@@ -2522,7 +2673,9 @@
 
     const reasons = [];
     reasons.push(`${state.weather.cityLabel} 현재 ${temp}°C(${state.weather.statusText})에 맞춰 ${needsOuter ? '아우터를 포함한 레이어드' : '가벼운 착용감'}을 중심으로 골랐습니다.`);
-    reasons.push(`[${bodyType} 기준] ${BODY_TYPE_GUIDES[bodyType]?.reason || BODY_TYPE_GUIDES['균형·보통'].reason}`);
+    const genderPrefix = state.gender && state.gender !== '미선택' ? `${state.gender} · ` : '';
+    const noteSuffix = state.bodyNote ? ` (메모: ${state.bodyNote})` : '';
+    reasons.push(`[${genderPrefix}${bodyType} 기준] ${BODY_TYPE_GUIDES[bodyType]?.reason || BODY_TYPE_GUIDES['균형·보통'].reason}${noteSuffix}`);
     if (HARMONY_GUIDES[harmony]) {
       reasons.push(`[색상 조합] ${HARMONY_GUIDES[harmony].reason}`);
     }
@@ -2548,12 +2701,21 @@
     };
 
     alternativeRecommendations = [0, 1].map(idx => {
-      const altTop = byCat.상의[(idx + 1) % Math.max(1, byCat.상의.length)] || top;
-      const altBottom = byCat.하의[(idx + 1) % Math.max(1, byCat.하의.length)] || bottom;
-      const altShoes = byCat.신발[(idx + 1) % Math.max(1, byCat.신발.length)] || shoes;
-      const items = [altTop, altBottom, needsOuter ? outer : null, altShoes].filter(Boolean);
+      const altTop = byCat.상의.length
+        ? byCat.상의[(rotSeed + idx + 1) % byCat.상의.length]
+        : top;
+      const altBottom = byCat.하의.length
+        ? byCat.하의[(rotSeed * 2 + idx + 1) % byCat.하의.length]
+        : bottom;
+      const altOuter = needsOuter && byCat.아우터.length
+        ? byCat.아우터[(rotSeed + idx + 1) % byCat.아우터.length]
+        : null;
+      const altShoes = byCat.신발.length
+        ? byCat.신발[(rotSeed + idx + 2) % byCat.신발.length]
+        : shoes;
+      const items = [altTop, altBottom, altOuter, altShoes].filter(Boolean);
       return {
-        label: idx === 0 ? '대안 조합 A · 다른 상·하의 변형' : '대안 조합 B · 기분 전환 매치',
+        label: idx === 0 ? `대안 조합 A · #${rotSeed} 변형 매치` : `대안 조합 B · #${rotSeed} 기분 전환 매치`,
         items
       };
     });
@@ -3212,6 +3374,30 @@
     });
   }
 
+  syncProfileUI();
+  document.getElementById('rec-gender')?.addEventListener('change', (e) => {
+    state.gender = e.target.value;
+    saveState();
+    syncProfileUI();
+    buildRecommendations();
+  });
+
+  document.getElementById('open-profile-setup')?.addEventListener('click', openProfileSetupModal);
+  document.getElementById('close-profile-setup-modal')?.addEventListener('click', () => closeProfileSetupModal(true));
+  document.getElementById('skip-profile-setup')?.addEventListener('click', () => closeProfileSetupModal(true));
+  document.getElementById('profile-setup-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    state.gender = document.getElementById('setup-gender').value;
+    state.bodyType = document.getElementById('setup-body-type').value;
+    state.bodyNote = document.getElementById('setup-body-note').value.trim();
+    state.profileSetupDone = true;
+    saveState();
+    syncProfileUI();
+    closeProfileSetupModal(true);
+    buildRecommendations();
+    showToast('성별과 체형 프로필이 저장되었습니다.');
+  });
+
   updateHarmonyHint();
   document.getElementById('rec-harmony').addEventListener('change', () => {
     updateHarmonyHint();
@@ -3312,6 +3498,9 @@
   renderAll();
   buildRecommendations();
   fetchWeatherByCityName(state.city || '인천');
+  if (!state.profileSetupDone) {
+    openProfileSetupModal();
+  }
 })();
 </script>
 </body>
